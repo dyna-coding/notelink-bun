@@ -40,12 +40,12 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/canvas-tech-horizon/notelink-bun.git"
+    "url": "https://github.com/dyna-coding/notelink-bun.git"
   },
   "bugs": {
-    "url": "https://github.com/canvas-tech-horizon/notelink-bun/issues"
+    "url": "https://github.com/dyna-coding/notelink-bun/issues"
   },
-  "homepage": "https://github.com/canvas-tech-horizon/notelink-bun#readme",
+  "homepage": "https://github.com/dyna-coding/notelink-bun#readme",
   "publishConfig": {
     "access": "public"
   },

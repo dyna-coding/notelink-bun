@@ -33,7 +33,7 @@ bun dev
 
 Your API will be running at `http://localhost:8080` with documentation at `http://localhost:8080/api-docs`
 
-> **Note:** The `create-notelink` CLI tool is now in a separate repository: [create-notelink](https://github.com/canvas-tech-horizon/create-notelink)
+> **Note:** The `create-notelink` CLI tool is now in a separate repository: [create-notelink](https://github.com/dyna-coding/create-notelink)
 
 ### Add to Existing Project
 
