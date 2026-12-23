@@ -20,6 +20,33 @@ export interface RateLimitOptions {
   standardHeaders?: boolean;
   /** Include legacy rate limit headers - default: false */
   legacyHeaders?: boolean;
+  /**
+   * Number of reverse proxies you run in front of the app (default: 0).
+   * With 0, X-Forwarded-For is ignored because any client can fake it.
+   * Set it to the exact number of proxies, otherwise clients either share one
+   * limit (too low) or can bypass it (too high). `true` means 1.
+   */
+  trustProxy?: number | boolean;
+}
+
+/**
+ * Returns the client IP address for a request.
+ *
+ * Uses the connection address, or the X-Forwarded-For entry added by the
+ * outermost trusted proxy when `trustProxy` is set. Entries further left are
+ * supplied by the client and are never used.
+ */
+export function getClientIp(ctx: Context, trustProxy: number | boolean = 0): string {
+  const hops = Number(trustProxy);
+  if (hops > 0) {
+    const forwarded = (ctx.request.headers.get("x-forwarded-for") ?? "")
+      .split(",")
+      .map((ip) => ip.trim())
+      .filter(Boolean);
+    const ip = forwarded[forwarded.length - hops];
+    if (ip) return ip;
+  }
+  return ctx.server?.requestIP(ctx.request)?.address ?? "unknown";
 }
 
 /**
@@ -108,10 +135,8 @@ interface RateLimitStore {
  *   windowMs: 15 * 60 * 1000, // 5 requests per 15 minutes
  *   keyGenerator: (ctx) => {
  *     // Rate limit by IP + endpoint for auth routes
- *     const ip = ctx.request.headers.get('x-forwarded-for') || 
- *                ctx.request.headers.get('x-real-ip') || 
- *                'unknown';
- *     return `${ip}:${ctx.path}`;
+ *     // (pass the number of your reverse proxies as the second argument)
+ *     return `${getClientIp(ctx)}:${ctx.path}`;
  *   }
  * });
  * 
@@ -119,7 +144,7 @@ interface RateLimitStore {
  * setupRateLimit(app, {
  *   max: 100,
  *   onLimitReached: (ctx) => {
- *     console.warn(`Rate limit exceeded for ${ctx.request.headers.get('x-forwarded-for')}`);
+ *     console.warn(`Rate limit exceeded for ${getClientIp(ctx)}`);
  *   }
  * });
  * ```
@@ -137,6 +162,7 @@ export function setupRateLimit(
     onLimitReached,
     standardHeaders = true,
     legacyHeaders = false,
+    trustProxy = 0,
   } = options;
 
   // In-memory store for tracking requests
@@ -152,26 +178,12 @@ export function setupRateLimit(
     }
   }, 60000);
 
-  /**
-   * Default key generator - extracts client IP address
-   * Supports X-Forwarded-For and X-Real-IP headers for proxied requests
-   */
-  const defaultKeyGenerator = (ctx: Context): string => {
-    const forwardedFor = ctx.request.headers.get("x-forwarded-for");
-    const realIp = ctx.request.headers.get("x-real-ip");
-    
-    if (forwardedFor) {
-      // X-Forwarded-For can contain multiple IPs, use the first one
-      return forwardedFor.split(",")[0].trim();
-    }
-    
-    return realIp || "unknown";
-  };
+  const defaultKeyGenerator = (ctx: Context): string => getClientIp(ctx, trustProxy);
 
   const getKey = keyGenerator || defaultKeyGenerator;
 
-  app.onBeforeHandle(({ set, request, ...ctx }) => {
-    const context = { set, request, ...ctx } as Context;
+  app.onBeforeHandle(({ set, request, server, ...ctx }) => {
+    const context = { set, request, server, ...ctx } as Context;
 
     // Skip rate limiting if skip function returns true
     if (skip && skip(context)) {

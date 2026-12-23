@@ -184,10 +184,26 @@ export function wrapHandler(input: DocumentedRouteInput) {
     try {
       return await input.handler(context);
     } catch (error) {
+      // Errors thrown on purpose for the client (ValidationError, NotFoundError, ...)
+      const statusCode = (error as any)?.statusCode;
+      if (error instanceof Error && statusCode >= 400 && statusCode < 500) {
+        context.set.status = statusCode;
+        return {
+          error: error.name,
+          message: error.message,
+          ...((error as any).details && { details: (error as any).details }),
+        };
+      }
+
+      // Anything else is unexpected: log it, but don't show internals to the client
+      console.error(`Error in ${input.method} ${input.path}:`, error);
       context.set.status = 500;
       return {
         error: "Internal Server Error",
-        message: error instanceof Error ? error.message : "Unknown error",
+        message:
+          process.env.NODE_ENV === "development" && error instanceof Error
+            ? error.message
+            : "An unexpected error occurred",
       };
     }
   };

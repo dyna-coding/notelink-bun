@@ -4,13 +4,13 @@ import type { Elysia, Context } from "elysia";
  * Error Handler Configuration Options
  */
 export interface ErrorHandlerOptions {
-  /** Include stack traces in error responses (default: false in production) */
+  /** Include stack traces in error responses (default: only when NODE_ENV is "development") */
   includeStack?: boolean;
   /** Custom error logger function */
   logger?: (error: Error, context: Context) => void;
   /** Custom error response formatter */
   formatter?: (error: Error, context: Context) => any;
-  /** Environment (auto-detected if not provided) */
+  /** Environment (default: NODE_ENV, or "production" when it is not set) */
   environment?: "development" | "production" | "test";
 }
 
@@ -100,7 +100,7 @@ export function setupErrorHandler(
 ): void {
   const environment = options.environment || 
     (process.env.NODE_ENV as "development" | "production" | "test") || 
-    "development";
+    "production";
 
   const includeStack = options.includeStack ?? (environment === "development");
 
@@ -126,7 +126,10 @@ export function setupErrorHandler(
 
     const response: ErrorResponse = {
       error: error.name || "Error",
-      message: sanitizeErrorMessage(error.message, environment),
+      message:
+        statusCode >= 500 && environment === "production"
+          ? "An unexpected error occurred"
+          : sanitizeErrorMessage(error.message, environment),
       statusCode,
       timestamp: new Date().toISOString(),
       path,
@@ -138,7 +141,7 @@ export function setupErrorHandler(
     }
 
     // Include additional details if available
-    if ((error as any).details) {
+    if ((error as any).details && (statusCode < 500 || environment !== "production")) {
       response.details = (error as any).details;
     }
 

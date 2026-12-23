@@ -20,6 +20,7 @@ export {
   setupSecurityHeaders,
   setupRateLimit,
   createAuthRateLimiter,
+  getClientIp,
   setupErrorHandler,
   setupHealthCheck,
   setupReadinessCheck,

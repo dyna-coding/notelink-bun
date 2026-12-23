@@ -27,7 +27,7 @@
  * ```typescript
  * const userInput = '<script>alert("XSS")</script>';
  * const safe = sanitizeHtml(userInput);
- * // Returns: '&lt;script&gt;alert(&quot;XSS&quot;)&lt;/script&gt;'
+ * // Returns: '&lt;script&gt;alert(&quot;XSS&quot;)&lt;&#x2F;script&gt;'
  * ```
  */
 export function sanitizeHtml(input: string): string {
@@ -150,29 +150,42 @@ export function preventNoSqlInjection(input: any): any {
  * ```
  */
 export function preventPathTraversal(filePath: string): string {
-  // Check for path traversal patterns
+  // Leading slashes are dropped so the result is always a relative path
+  const relativePath = filePath.replace(/^\/+/, '');
+
+  // Undo URL encoding (including repeated encoding) and backslashes for the checks,
+  // because the path may be decoded again before it is used
+  const encoded = /%(25|2e|2f|5c|00)/gi;
+  let normalized = filePath;
+  while (normalized.search(encoded) !== -1) {
+    normalized = normalized.replace(encoded, (match) => decodeURIComponent(match));
+  }
+  normalized = normalized.replace(/[\\/]+/g, '/');
+
   const dangerousPatterns = [
-    /\.\./,           // Parent directory
-    /\.\.\/\//,       // Parent directory notation
-    /\~\//,           // Home directory
-    /^\/etc/,         // System directories
-    /^\/proc/,
-    /^\/sys/,
-    /^C:\\Windows/i,  // Windows system paths
-    /^C:\\Program/i,
+    /\.\./,                 // Parent directory
+    /~\//,                  // Home directory
+    /\0/,                   // Null byte
+    /^\/(etc|proc|sys)/,    // System directories
+    /^\/?[a-z]:/i,          // Windows drive letters
   ];
 
-  for (const pattern of dangerousPatterns) {
-    if (pattern.test(filePath)) {
-      throw new Error(
-        'Path contains potentially malicious traversal pattern. ' +
-        'Please use relative paths without ".." or system directories.'
-      );
-    }
+  // An encoded or backslash root would become absolute after decoding
+  const hiddenRoot = normalized.startsWith('/') && !filePath.startsWith('/');
+  const hiddenRootAfterSlash = /^(%|\\)/.test(relativePath) && normalized.startsWith('/');
+
+  if (
+    hiddenRoot ||
+    hiddenRootAfterSlash ||
+    dangerousPatterns.some((pattern) => pattern.test(normalized))
+  ) {
+    throw new Error(
+      'Path contains potentially malicious traversal pattern. ' +
+      'Please use relative paths without ".." or system directories.'
+    );
   }
 
-  // Remove leading slashes and normalize
-  return filePath.replace(/^\/+/, '');
+  return relativePath;
 }
 
 /**
@@ -271,9 +284,13 @@ export function validateInteger(
   min?: number,
   max?: number
 ): number {
-  const num = typeof value === 'string' ? parseInt(value, 10) : value;
+  // parseInt alone would accept "12.5" and "12abc" as 12
+  const num =
+    typeof value === 'string'
+      ? /^\s*[+-]?\d+\s*$/.test(value) ? parseInt(value, 10) : NaN
+      : value;
 
-  if (isNaN(num) || !Number.isInteger(num)) {
+  if (!Number.isInteger(num)) {
     throw new Error(`Invalid integer value: ${value}`);
   }
 
@@ -423,7 +440,9 @@ export function sanitizeObject(
 
   if (typeof obj === 'object' && obj !== null) {
     const sanitized: any = {};
-    for (const key in obj) {
+    for (const key of Object.keys(obj)) {
+      // Assigning __proto__ would replace the prototype of the result
+      if (key === '__proto__') continue;
       sanitized[key] = sanitizeObject(obj[key], sanitizer);
     }
     return sanitized;

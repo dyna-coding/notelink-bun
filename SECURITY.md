@@ -238,6 +238,16 @@ const api = newApiNote({
 }, process.env.JWT_SECRET!);
 ```
 
+### Running Behind a Reverse Proxy
+
+Clients are identified by their connection address. `X-Forwarded-For` is ignored by
+default because any client can fake it. Behind a proxy or load balancer, set
+`trustProxy` to the exact number of proxies you run, otherwise all clients share one limit:
+
+```typescript
+rateLimit: { max: 100, trustProxy: 1 }
+```
+
 ### Stricter Limits for Authentication
 
 ```typescript
@@ -326,7 +336,9 @@ const api = newApiNote({
 
 ## Error Handling
 
-Prevent information leakage through error messages.
+Prevent information leakage through error messages. Unexpected errors are logged on the
+server and clients get a generic message. Stack traces are returned only when
+`NODE_ENV=development`.
 
 ```typescript
 import { newApiNote } from 'notelink';

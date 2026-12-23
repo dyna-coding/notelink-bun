@@ -11,6 +11,7 @@ import {
   validateLength,
   isValidUuid,
   sanitizeInput,
+  sanitizeObject,
 } from "../src/utils/validation.utils";
 
 describe("Validation Utilities", () => {
@@ -18,7 +19,7 @@ describe("Validation Utilities", () => {
     it("should escape HTML special characters", () => {
       const dangerous = '<script>alert("XSS")</script>';
       const safe = sanitizeHtml(dangerous);
-      expect(safe).toBe('&lt;script&gt;alert(&quot;XSS&quot;)&lt;/script&gt;');
+      expect(safe).toBe('&lt;script&gt;alert(&quot;XSS&quot;)&lt;&#x2F;script&gt;');
     });
 
     it("should handle empty strings", () => {
@@ -65,6 +66,28 @@ describe("Validation Utilities", () => {
       expect(() => preventPathTraversal("../../etc/passwd")).toThrow();
       expect(() => preventPathTraversal("../../../secret")).toThrow();
       expect(() => preventPathTraversal("/etc/passwd")).toThrow();
+    });
+
+    it("should throw on encoded and disguised traversal", () => {
+      for (const path of [
+        "%2e%2e/%2e%2e/secret",
+        "%252e%252e%252fsecret",
+        "%2e%2e/%zz",
+        ".%2e\\secret",
+        "%2fetc/passwd",
+        "%2froot/.ssh",
+        "/%2froot/.ssh",
+        "\\\\server\\share",
+        "D:\\data",
+        "file.txt%00.png",
+      ]) {
+        expect(() => preventPathTraversal(path)).toThrow();
+      }
+    });
+
+    it("should return a relative path", () => {
+      expect(preventPathTraversal("//uploads/a.txt")).toBe("uploads/a.txt");
+      expect(preventPathTraversal("uploads/100%25 done.txt")).toBe("uploads/100%25 done.txt");
     });
 
     it("should allow safe paths", () => {
@@ -152,6 +175,9 @@ describe("Validation Utilities", () => {
     it("should reject non-integers", () => {
       expect(() => validateInteger("12.5")).toThrow();
       expect(() => validateInteger("abc")).toThrow();
+      expect(() => validateInteger("12abc")).toThrow();
+      expect(() => validateInteger("")).toThrow();
+      expect(() => validateInteger(12.5)).toThrow();
     });
   });
 
@@ -173,7 +199,11 @@ describe("Validation Utilities", () => {
   describe("isValidUuid", () => {
     it("should validate UUID v4 format", () => {
       expect(isValidUuid("550e8400-e29b-41d4-a716-446655440000")).toBe(true);
-      expect(isValidUuid("a3bb189e-8bf9-3888-9912-ace4e6543002")).toBe(true);
+      expect(isValidUuid("a3bb189e-8bf9-4888-9912-ace4e6543002")).toBe(true);
+    });
+
+    it("should reject other UUID versions", () => {
+      expect(isValidUuid("a3bb189e-8bf9-3888-9912-ace4e6543002")).toBe(false);
     });
 
     it("should reject invalid UUIDs", () => {
@@ -183,10 +213,22 @@ describe("Validation Utilities", () => {
     });
   });
 
+  describe("sanitizeObject", () => {
+    it("should sanitize nested strings", () => {
+      expect(sanitizeObject({ a: ["<b>"], n: 1 })).toEqual({ a: ["&lt;b&gt;"], n: 1 });
+    });
+
+    it("should drop __proto__ keys", () => {
+      const result = sanitizeObject(JSON.parse('{"__proto__":{"isAdmin":"yes"},"name":"x"}'));
+      expect(result.isAdmin).toBeUndefined();
+      expect(result.name).toBe("x");
+    });
+  });
+
   describe("sanitizeInput", () => {
     it("should trim whitespace by default", () => {
       const result = sanitizeInput("  hello  ");
-      expect(result).toBe("&lt; >hello&lt; >");  // Note: spaces might be escaped as &lt; >
+      expect(result).toBe("hello");
     });
 
     it("should escape HTML by default", () => {

@@ -68,6 +68,8 @@ export function setupOpenAPI(app: Elysia, config: Config): void {
         tags: [],
       },
       scalar: {
+        // Pinned so that a new CDN release can't change what the docs page runs
+        cdn: "https://cdn.jsdelivr.net/npm/@scalar/api-reference@1.89.0/dist/browser/standalone.js",
         showToolbar: "never",
         theme: "mars",
         url: "api-docs/json",

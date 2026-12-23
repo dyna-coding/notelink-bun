@@ -484,6 +484,13 @@ export class ApiNote {
             console.error('[onError]', code, request.method, request.url, error);
           }
           
+          if (code === 'UNKNOWN' || code === 'INTERNAL_SERVER_ERROR') {
+            return new Response(
+              JSON.stringify({ code, message: 'An unexpected error occurred' }),
+              { status: 500 },
+            );
+          }
+
           const message = error instanceof Error ? error.message : String(error);
           return new Response(JSON.stringify({ code, message }), { status: 400 })
         });

@@ -17,7 +17,7 @@
     "LICENSE"
   ],
   "scripts": {
-    "build": "bun build src/index.ts --outdir dist --target bun --format esm && bun run build:types",
+    "build": "bun build src/index.ts --outdir dist --target bun --format esm --packages external --env=disable && bun run build:types",
     "build:types": "tsc --declaration --emitDeclarationOnly --outDir dist",
     "dev": "bun run --watch src/index.ts",
     "test": "bun test",
@@ -50,11 +50,11 @@
     "access": "public"
   },
   "peerDependencies": {
-    "elysia": "^1.4.25"
+    "elysia": "^1.4.29"
   },
   "devDependencies": {
     "@types/bun": "latest",
-    "elysia": "^1.4.25",
+    "elysia": "^1.4.34",
     "typescript": "^5.3.3"
   },
   "dependencies": {
